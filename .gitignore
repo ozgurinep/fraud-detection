@@ -1,10 +1,46 @@
+# ===== Data =====
 data/raw/
 data/processed/
+
+# ===== Models =====
 models/*.pkl
+models/*.joblib
+models/plots/
+
+# ===== Virtual Environment =====
+venv/
+.venv/
+
+# ===== MLflow =====
 mlruns/
+mlflow.db
+
+# ===== Environment =====
 .env
+
+# ===== Python =====
 __pycache__/
 *.pyc
-.pytest_cache/
+*.pyo
 *.egg-info/
+dist/
+build/
+*.egg
+
+# ===== Jupyter =====
 .ipynb_checkpoints/
+
+# ===== Testing =====
+.pytest_cache/
+htmlcov/
+.coverage
+
+# ===== IDE =====
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ===== OS =====
+.DS_Store
+Thumbs.db

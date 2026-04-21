@@ -1,1 +1,105 @@
- 
+# ============================================================
+# Fraud Detection System — Docker Compose
+# ============================================================
+# Kullanım:
+#   docker-compose up -d          # Tüm servisleri başlat
+#   docker-compose up -d postgres # Sadece PostgreSQL
+#   docker-compose logs -f api    # API loglarını izle
+#   docker-compose down           # Tüm servisleri durdur
+# ============================================================
+
+services:
+
+  # ── PostgreSQL ────────────────────────────────────
+  postgres:
+    image: postgres:15
+    container_name: fraud-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-fraud_detection}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./src/database/migrations/init_schema.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-postgres}" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # ── FastAPI Prediction Service ────────────────────
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    container_name: fraud-api
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: postgres
+    volumes:
+      - ./models:/app/models:ro
+    restart: unless-stopped
+
+  # ── Transaction Simulator ─────────────────────────
+  simulator:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.simulator
+    container_name: fraud-simulator
+    depends_on:
+      api:
+        condition: service_started
+    env_file:
+      - .env
+    environment:
+      SIMULATOR_API_URL: http://api:8000
+      POSTGRES_HOST: postgres
+    volumes:
+      - ./data/raw:/app/data/raw:ro
+    restart: unless-stopped
+
+  # ── Streamlit Dashboard ───────────────────────────
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.dashboard
+    container_name: fraud-dashboard
+    ports:
+      - "8501:8501"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: postgres
+    restart: unless-stopped
+
+  # ── MLflow Tracking Server ────────────────────────
+  mlflow:
+    image: python:3.11-slim
+    container_name: fraud-mlflow
+    command: >
+      bash -c "pip install --quiet mlflow && mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:///mlflow.db --default-artifact-root ./mlruns"
+    ports:
+      - "5000:5000"
+    volumes:
+      - ./mlruns:/mlruns
+      - mlflow_data:/app
+    working_dir: /app
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+  mlflow_data:
+    driver: local
